@@ -21,10 +21,60 @@ class DatabaseHelper {
   Future<Database> _open() async {
     return openDatabase(
       join(await getDatabasesPath(), 'keuangan.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
+  }
+
+  // Kategori bawaan: [nama, tipe, ikon, warna]
+  static const _defaultCategories = [
+    ['Gaji', 'income', 'work', 0xFF2E7D32],
+    ['Bonus', 'income', 'gift', 0xFF43A047],
+    ['Lainnya', 'income', 'more', 0xFF66BB6A],
+    ['Makan', 'expense', 'food', 0xFFE53935],
+    ['Transportasi', 'expense', 'transport', 0xFFFB8C00],
+    ['Tagihan', 'expense', 'bill', 0xFF8E24AA],
+    ['Belanja', 'expense', 'shopping', 0xFFD81B60],
+    ['Lainnya', 'expense', 'more', 0xFF757575],
+  ];
+
+  // Kategori untuk pos budget (ditambahkan di versi 2)
+  static const _budgetCategories = [
+    ['Tabungan', 'expense', 'savings', 0xFF3B82F6],
+    ['Kebutuhan', 'expense', 'home', 0xFF00897B],
+    ['Jajan', 'expense', 'snack', 0xFFFFB300],
+    ['Main', 'expense', 'game', 0xFF7E57C2],
+  ];
+
+  Future<void> _seed(DatabaseExecutor db, List<List<Object>> list) async {
+    final batch = db.batch();
+    for (final c in list) {
+      batch.insert(
+        'categories',
+        {'name': c[0], 'type': c[1], 'icon': c[2], 'color': c[3]},
+        // UNIQUE (name, type): kategori yang sudah ada dilewati
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _createBudgetTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS budgets (
+        category_id INTEGER PRIMARY KEY
+                    REFERENCES categories(id) ON DELETE CASCADE,
+        percent     REAL NOT NULL CHECK (percent > 0)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -52,23 +102,16 @@ class DatabaseHelper {
     await db.execute('CREATE INDEX idx_trx_date ON transactions(date)');
     await db.execute(
         'CREATE INDEX idx_trx_category ON transactions(category_id)');
+    await _createBudgetTables(db);
+    await _seed(db, _defaultCategories);
+    await _seed(db, _budgetCategories);
+  }
 
-    const defaults = [
-      ['Gaji', 'income', 'work', 0xFF2E7D32],
-      ['Bonus', 'income', 'gift', 0xFF43A047],
-      ['Lainnya', 'income', 'more', 0xFF66BB6A],
-      ['Makan', 'expense', 'food', 0xFFE53935],
-      ['Transportasi', 'expense', 'transport', 0xFFFB8C00],
-      ['Tagihan', 'expense', 'bill', 0xFF8E24AA],
-      ['Belanja', 'expense', 'shopping', 0xFFD81B60],
-      ['Lainnya', 'expense', 'more', 0xFF757575],
-    ];
-    final batch = db.batch();
-    for (final c in defaults) {
-      batch.insert('categories',
-          {'name': c[0], 'type': c[1], 'icon': c[2], 'color': c[3]});
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createBudgetTables(db);
+      await _seed(db, _budgetCategories);
     }
-    await batch.commit(noResult: true);
   }
 
   // ---------- Transaksi ----------
@@ -150,6 +193,58 @@ class DatabaseHelper {
 
   String _monthPattern(DateTime m) =>
       '${TransactionModel.formatDate(m).substring(0, 7)}%';
+
+  // ---------- Budget ----------
+
+  /// Gaji (dasar perhitungan budget). 0 jika belum diatur.
+  Future<int> getSalary() async {
+    final db = await database;
+    final rows =
+        await db.query('settings', where: 'key = ?', whereArgs: ['salary']);
+    if (rows.isEmpty) return 0;
+    return int.tryParse(rows.first['value'] as String) ?? 0;
+  }
+
+  /// Peta id kategori -> persen dari gaji.
+  Future<Map<int, double>> getBudgetPercents() async {
+    final db = await database;
+    final rows = await db.query('budgets');
+    return {
+      for (final r in rows)
+        r['category_id'] as int: (r['percent'] as num).toDouble(),
+    };
+  }
+
+  /// Simpan gaji dan pembagian persen sekaligus (atomik).
+  Future<void> saveBudget({
+    required int salary,
+    required Map<int, double> percents,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.insert('settings', {'key': 'salary', 'value': '$salary'},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('budgets');
+      for (final e in percents.entries) {
+        if (e.value > 0) {
+          await txn.insert('budgets', {'category_id': e.key, 'percent': e.value});
+        }
+      }
+    });
+  }
+
+  /// Total pengeluaran per kategori pada [month].
+  Future<Map<int, int>> getExpenseByCategory(DateTime month) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT t.category_id AS id, SUM(t.amount) AS total
+      FROM transactions t
+      JOIN categories c ON c.id = t.category_id
+      WHERE c.type = 'expense' AND t.date LIKE ?
+      GROUP BY t.category_id
+    ''', [_monthPattern(month)]);
+    return {for (final r in rows) r['id'] as int: r['total'] as int};
+  }
 
   // ---------- Kategori ----------
 

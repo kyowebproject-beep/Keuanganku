@@ -78,7 +78,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
       id: old?.id,
       name: name.trim(),
       type: type,
-      icon: old?.icon ?? 'other',
+      icon: old?.icon ?? 'more',
       color: old?.color ?? 0xFF00695C,
     );
     try {

@@ -18,3 +18,11 @@ Hasil: build/app/outputs/flutter-apk/app-release.apk
 
 Catatan: konfigurasi bawaan menandatangani release dengan kunci debug.
 Untuk distribusi resmi, buat keystore sendiri.
+
+## Fitur
+- Dashboard, riwayat + filter, kategori, grafik laporan
+- Budget bulanan: gaji dibagi per kategori dalam persen, dengan progres di dashboard
+- Ekspor CSV dan Excel, pengingat akhir bulan
+
+## Build lewat GitHub Actions
+Push ke branch `main`, lalu ambil APK di tab Actions, bagian Artifacts.

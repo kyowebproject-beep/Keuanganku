@@ -4,7 +4,9 @@ import '../../core/utils/formatters.dart';
 import '../../database/database_helper.dart';
 import '../../models/category.dart';
 import '../../models/transaction_model.dart';
+import '../../widgets/budget_card.dart';
 import '../../widgets/end_of_month_banner.dart';
+import '../budget/budget_screen.dart';
 import '../category/category_screen.dart';
 import '../history/history_screen.dart';
 import '../report/report_screen.dart';
@@ -22,6 +24,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Summary _summary = const Summary(income: 0, expense: 0);
   List<TransactionModel> _items = [];
   bool _loading = true;
+  int _version = 0;
 
   @override
   void initState() {
@@ -38,6 +41,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _summary = summary;
         _items = items;
         _loading = false;
+        _version++;
       });
     } catch (e) {
       if (!mounted) return;
@@ -90,6 +94,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: const Text('Keuanganku'),
         actions: [
+          _nav(Icons.account_balance_wallet, 'Budget', const BudgetScreen()),
           _nav(Icons.history, 'Riwayat', const HistoryScreen()),
           _nav(Icons.pie_chart, 'Laporan', const ReportScreen()),
           _nav(Icons.category, 'Kategori', const CategoryScreen()),
@@ -106,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 const EndOfMonthBanner(),
                 _summaryCard(),
+                BudgetCard(version: _version),
                 const SizedBox(height: 16),
                 Text('Transaksi terbaru',
                     style: Theme.of(context).textTheme.titleMedium),

@@ -18,6 +18,10 @@ const categoryIcons = <String, IconData>{
   'bill': Icons.receipt_long,
   'shopping': Icons.shopping_bag,
   'more': Icons.more_horiz,
+  'savings': Icons.savings,
+  'home': Icons.home,
+  'snack': Icons.fastfood,
+  'game': Icons.sports_esports,
 };
 
 IconData iconFor(String? key) => categoryIcons[key] ?? Icons.category;
