@@ -43,7 +43,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
               TextFormField(
                 initialValue: name,
                 maxLength: 20,
-                decoration: const InputDecoration(labelText: 'Nama'),
+                decoration: fieldDecoration(context, label: 'Nama'),
                 onChanged: (v) => name = v,
               ),
               if (old == null)
@@ -98,6 +98,51 @@ class _CategoryScreenState extends State<CategoryScreen> {
     await _load();
   }
 
+  List<Widget> _section(String title, List<CategoryModel> list) {
+    if (list.isEmpty) return const [];
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 0, 8),
+        child: Text(title,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant)),
+      ),
+      for (final c in list)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: scheme.surfaceContainerLow,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
+            child: ListTile(
+              leading: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Color(c.color).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(iconFor(c.icon), color: Color(c.color)),
+              ),
+              title: Text(c.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              onTap: () => _edit(c),
+              trailing: IconButton(
+                  tooltip: 'Hapus',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _delete(c)),
+            ),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -105,20 +150,12 @@ class _CategoryScreenState extends State<CategoryScreen> {
       floatingActionButton: FloatingActionButton(
           onPressed: _edit, child: const Icon(Icons.add)),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
         children: [
-          for (final c in _items)
-            ListTile(
-              leading: Icon(iconFor(c.icon), color: Color(c.color)),
-              title: Text(c.name),
-              subtitle: Text(c.type == TransactionType.income
-                  ? 'Pemasukan'
-                  : 'Pengeluaran'),
-              onTap: () => _edit(c),
-              trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(c)),
-            ),
+          ..._section('PENGELUARAN',
+              _items.where((c) => c.type == TransactionType.expense).toList()),
+          ..._section('PEMASUKAN',
+              _items.where((c) => c.type == TransactionType.income).toList()),
         ],
       ),
     );

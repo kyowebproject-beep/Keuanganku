@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/utils/formatters.dart';
 import '../../database/database_helper.dart';
 import '../../models/category.dart';
 import '../../models/transaction_model.dart';
+import '../../widgets/mini_stat.dart';
+import '../../widgets/month_switcher.dart';
+import '../../widgets/transaction_tile.dart';
 import '../transaction_form/transaction_form_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -40,73 +42,110 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  void _shift(int delta) {
-    _month = DateTime(_month.year, _month.month + delta);
+  void _setMonth(DateTime m) {
+    setState(() => _month = DateTime(m.year, m.month));
     _load();
   }
 
+  void _setCategory(int? id) {
+    setState(() => _categoryId = id);
+    _load();
+  }
+
+  Widget _chip(String label, int? id) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: _categoryId == id,
+          showCheckmark: false,
+          onSelected: (_) => _setCategory(id),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    var income = 0;
+    var expense = 0;
+    for (final t in _items) {
+      if (t.type == TransactionType.income) {
+        income += t.amount;
+      } else {
+        expense += t.amount;
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Riwayat')),
       body: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                  onPressed: () => _shift(-1),
-                  icon: const Icon(Icons.chevron_left)),
-              Text(DateFormat('MMMM yyyy', 'id_ID').format(_month)),
-              IconButton(
-                  onPressed: () => _shift(1),
-                  icon: const Icon(Icons.chevron_right)),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: MonthSwitcher(month: _month, onChanged: _setMonth),
           ),
-          DropdownButton<int?>(
-            value: _categoryId,
-            items: [
-              const DropdownMenuItem(
-                  value: null, child: Text('Semua kategori')),
-              for (final c in _categories)
-                DropdownMenuItem(
-                  value: c.id,
-                  child: Text(
-                      '${c.name} (${c.type == TransactionType.income ? 'masuk' : 'keluar'})'),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                _chip('Semua', null),
+                for (final c in _categories)
+                  _chip(
+                      c.type == TransactionType.income
+                          ? '${c.name} · masuk'
+                          : c.name,
+                      c.id),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: Row(children: [
+              Expanded(
+                child: MiniStat(
+                  label: 'Pemasukan',
+                  value: rupiah(income),
+                  color: incomeColor(context),
+                  icon: Icons.arrow_downward,
                 ),
-            ],
-            onChanged: (id) {
-              setState(() => _categoryId = id);
-              _load();
-            },
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: MiniStat(
+                  label: 'Pengeluaran',
+                  value: rupiah(expense),
+                  color: expenseColor(context),
+                  icon: Icons.arrow_upward,
+                ),
+              ),
+            ]),
           ),
           Expanded(
             child: _items.isEmpty
-                ? const Center(child: Text('Tidak ada transaksi'))
+                ? Center(
+                    child: Text('Tidak ada transaksi',
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant)))
                 : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     itemCount: _items.length,
                     itemBuilder: (context, i) {
                       final t = _items[i];
-                      final income = t.type == TransactionType.income;
-                      return ListTile(
-                        leading: Icon(iconFor(t.categoryIcon),
-                            color: Color(t.categoryColor ?? 0xFF757575)),
-                        title: Text(t.categoryName ?? '-'),
-                        subtitle: Text(
-                            '${tanggal(t.date)}  ${t.note ?? ''}'.trim()),
-                        trailing: Text(
-                          '${income ? '+' : '-'} ${rupiah(t.amount)}',
-                          style: TextStyle(
-                              color: income ? incomeColor : expenseColor),
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: TransactionTile(
+                          item: t,
+                          onTap: () async {
+                            await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        AddTransactionScreen(existing: t)));
+                            await _load();
+                          },
                         ),
-                        onTap: () async {
-                          await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      AddTransactionScreen(existing: t)));
-                          await _load();
-                        },
                       );
                     },
                   ),

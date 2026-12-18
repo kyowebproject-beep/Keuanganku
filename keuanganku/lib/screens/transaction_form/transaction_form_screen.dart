@@ -93,9 +93,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accent =
-        _type == TransactionType.income ? incomeColor : expenseColor;
+    final scheme = Theme.of(context).colorScheme;
+    final accent = _type == TransactionType.income
+        ? incomeColor(context)
+        : expenseColor(context);
     final visible = _categories.where((c) => c.type == _type).toList();
+    final labelStyle = Theme.of(context)
+        .textTheme
+        .titleSmall
+        ?.copyWith(fontWeight: FontWeight.w700);
+
     return Scaffold(
       appBar: AppBar(
           title: Text(widget.existing == null
@@ -104,7 +111,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -123,71 +130,101 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   _categoryId = null;
                 }),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
+              Text('Nominal', style: labelStyle),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _amount,
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsFormatter()],
-                style: TextStyle(fontSize: 28, color: accent),
-                decoration: const InputDecoration(
-                    labelText: 'Nominal',
-                    prefixText: 'Rp ',
-                    border: OutlineInputBorder()),
+                style: TextStyle(
+                    fontSize: 30, fontWeight: FontWeight.w800, color: accent),
+                decoration: fieldDecoration(
+                  context,
+                  hint: '0',
+                  prefix: 'Rp ',
+                  prefixStyle: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: accent),
+                ),
                 validator: (v) {
                   final n = int.tryParse((v ?? '').replaceAll('.', '')) ?? 0;
                   return n > 0 ? null : 'Nominal harus lebih dari 0';
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
+              Text('Kategori', style: labelStyle),
+              const SizedBox(height: 8),
               GridView.extent(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 maxCrossAxisExtent: 110,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
                 children: visible.map((c) {
                   final selected = c.id == _categoryId;
+                  final color = Color(c.color);
                   return InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => setState(() => _categoryId = c.id),
                     child: Ink(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         color: selected
                             ? accent.withValues(alpha: 0.12)
-                            : null,
+                            : scheme.surfaceContainerLow,
                         border: Border.all(
-                            color: selected ? accent : Colors.black12,
+                            color: selected ? accent : scheme.outlineVariant,
                             width: selected ? 2 : 1),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(iconFor(c.icon), color: Color(c.color)),
-                          const SizedBox(height: 4),
-                          Text(c.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12)),
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(iconFor(c.icon), color: color),
+                          ),
+                          const SizedBox(height: 6),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(c.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500)),
+                          ),
                         ],
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_today),
-                title: Text(tanggal(_date)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _pickDate,
+              const SizedBox(height: 20),
+              Text('Tanggal', style: labelStyle),
+              const SizedBox(height: 8),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: Icon(Icons.calendar_today_outlined,
+                      color: scheme.primary),
+                  title: Text(tanggal(_date)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _pickDate,
+                ),
               ),
+              const SizedBox(height: 20),
               TextFormField(
                 controller: _note,
                 maxLength: 100,
-                decoration: const InputDecoration(
-                    labelText: 'Catatan (opsional)',
-                    border: OutlineInputBorder()),
+                decoration:
+                    fieldDecoration(context, label: 'Catatan (opsional)'),
               ),
               const SizedBox(height: 8),
               FilledButton(

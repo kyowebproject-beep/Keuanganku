@@ -61,41 +61,64 @@ class _BudgetCardState extends State<BudgetCard> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final items = _categories.where((c) => _percents.containsKey(c.id)).toList();
 
     if (_salary <= 0 || items.isEmpty) {
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.account_balance_wallet),
-          title: const Text('Atur budget bulanan'),
-          subtitle: const Text('Bagi gaji ke tabungan, kebutuhan, jajan, dll'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _open,
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(Icons.account_balance_wallet_outlined,
+                  color: scheme.primary),
+            ),
+            title: const Text('Atur budget bulanan',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Bagi gaji ke tiap kategori pengeluaran'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _open,
+          ),
         ),
       );
     }
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: _open,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Budget bulan ini',
-                        style: Theme.of(context).textTheme.titleMedium),
-                  ),
-                  const Icon(Icons.edit_outlined, size: 18),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (final c in items) _bar(c),
-            ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _open,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Budget bulan ini',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    Icon(Icons.tune, size: 20, color: scheme.onSurfaceVariant),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                for (final c in items) _bar(c),
+              ],
+            ),
           ),
         ),
       ),
@@ -103,31 +126,49 @@ class _BudgetCardState extends State<BudgetCard> {
   }
 
   Widget _bar(CategoryModel c) {
+    final scheme = Theme.of(context).colorScheme;
     final budget = (_salary * _percents[c.id!]! / 100).round();
     final spent = _spent[c.id!] ?? 0;
     final ratio = budget <= 0 ? 0.0 : spent / budget;
     final color = ratio > 1
-        ? expenseColor
+        ? expenseColor(context)
         : ratio >= 0.8
             ? Colors.orange
             : Color(c.color);
     final left = budget - spent;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(iconFor(c.icon), size: 18, color: color),
-              const SizedBox(width: 8),
-              Expanded(child: Text(c.name)),
-              Text('${rupiah(spent)} / ${rupiah(budget)}',
-                  style: Theme.of(context).textTheme.bodySmall),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(iconFor(c.icon), size: 18, color: color),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(c.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              Text(
+                left >= 0 ? 'Sisa ${rupiah(left)}' : 'Lewat ${rupiah(-left)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: left >= 0 ? scheme.onSurfaceVariant : color,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
@@ -137,14 +178,10 @@ class _BudgetCardState extends State<BudgetCard> {
               backgroundColor: color.withValues(alpha: 0.15),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
-            left >= 0
-                ? 'Sisa ${rupiah(left)}'
-                : 'Lewat ${rupiah(-left)}',
-            style: TextStyle(
-                fontSize: 12,
-                color: left >= 0 ? null : expenseColor),
+            '${rupiah(spent)} dari ${rupiah(budget)}  •  ${(ratio * 100).round()}%',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ],
       ),

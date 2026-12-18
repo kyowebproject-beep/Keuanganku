@@ -22,6 +22,7 @@ Untuk distribusi resmi, buat keystore sendiri.
 ## Fitur
 - Dashboard, riwayat + filter, kategori, grafik laporan
 - Budget bulanan: gaji dibagi per kategori dalam persen, dengan progres di dashboard
+- Mode gelap hitam-biru (menu titik tiga di dashboard)
 - Ekspor CSV dan Excel, pengingat akhir bulan
 
 ## Build lewat GitHub Actions

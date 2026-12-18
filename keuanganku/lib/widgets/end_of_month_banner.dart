@@ -32,16 +32,33 @@ class _EndOfMonthBannerState extends State<EndOfMonthBanner> {
   Widget build(BuildContext context) {
     // Tanggal 28 sampai akhir bulan
     if (DateTime.now().day < 28) return const SizedBox.shrink();
-    return Card(
-      color: Theme.of(context).colorScheme.tertiaryContainer,
-      child: Padding(
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
         padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-                'Sudah akhir bulan! Unduh rekap keuangan bulan ini ke Excel sekarang'),
-            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.event_available, color: scheme.primary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Sudah akhir bulan! Unduh rekap keuangan bulan ini ke Excel sekarang',
+                    style: TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _busy ? null : _export,
               icon: const Icon(Icons.table_view),

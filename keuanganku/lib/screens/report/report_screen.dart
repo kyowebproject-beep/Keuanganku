@@ -1,6 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/services/csv_exporter.dart';
 import '../../core/services/excel_export_service.dart';
@@ -8,6 +7,8 @@ import '../../core/utils/formatters.dart';
 import '../../database/database_helper.dart';
 import '../../models/category.dart';
 import '../../models/transaction_model.dart';
+import '../../widgets/mini_stat.dart';
+import '../../widgets/month_switcher.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -52,8 +53,8 @@ class _ReportScreenState extends State<ReportScreen> {
   void _message(String text) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(text)));
 
-  void _select(int year, int month) {
-    _month = DateTime(year, month);
+  void _setMonth(DateTime m) {
+    _month = DateTime(m.year, m.month);
     _load();
   }
 
@@ -93,53 +94,71 @@ class _ReportScreenState extends State<ReportScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              DropdownButton<int>(
-                value: _month.month,
-                items: [
-                  for (var m = 1; m <= 12; m++)
-                    DropdownMenuItem(
-                        value: m,
-                        child: Text(DateFormat.MMMM('id_ID')
-                            .format(DateTime(2000, m)))),
-                ],
-                onChanged: (m) => _select(_month.year, m!),
-              ),
-              const SizedBox(width: 24),
-              DropdownButton<int>(
-                value: _month.year,
-                items: [
-                  for (var y = 2000; y <= 2100; y++)
-                    DropdownMenuItem(value: y, child: Text('$y')),
-                ],
-                onChanged: (y) => _select(y!, _month.month),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+          MonthSwitcher(month: _month, onChanged: _setMonth),
+          const SizedBox(height: 16),
           if (_loading)
-            const Center(child: CircularProgressIndicator())
+            const Padding(
+              padding: EdgeInsets.only(top: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
           else
-            ..._chart(),
+            ..._content(),
         ],
       ),
     );
   }
 
-  List<Widget> _chart() {
+  List<Widget> _content() {
+    final scheme = Theme.of(context).colorScheme;
+    var income = 0;
+    var expense = 0;
     final totals = <int, int>{};
     final categories = <int, TransactionModel>{};
-    for (final t in _items.where((t) => t.type == TransactionType.expense)) {
-      totals[t.categoryId] = (totals[t.categoryId] ?? 0) + t.amount;
-      categories[t.categoryId] = t;
+    for (final t in _items) {
+      if (t.type == TransactionType.income) {
+        income += t.amount;
+      } else {
+        expense += t.amount;
+        totals[t.categoryId] = (totals[t.categoryId] ?? 0) + t.amount;
+        categories[t.categoryId] = t;
+      }
     }
+
+    final stats = Row(children: [
+      Expanded(
+        child: MiniStat(
+          label: 'Pemasukan',
+          value: rupiah(income),
+          color: incomeColor(context),
+          icon: Icons.arrow_downward,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: MiniStat(
+          label: 'Pengeluaran',
+          value: rupiah(expense),
+          color: expenseColor(context),
+          icon: Icons.arrow_upward,
+        ),
+      ),
+    ]);
+
     if (totals.isEmpty) {
-      return const [Center(child: Text('Tidak ada pengeluaran bulan ini'))];
+      return [
+        stats,
+        Padding(
+          padding: const EdgeInsets.only(top: 48),
+          child: Center(
+            child: Text('Tidak ada pengeluaran bulan ini',
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+        ),
+      ];
     }
+
     final total = totals.values.fold(0, (a, b) => a + b);
     final entries = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -147,39 +166,130 @@ class _ReportScreenState extends State<ReportScreen> {
         Color(categories[id]!.categoryColor ?? 0xFF757575);
 
     return [
-      SizedBox(
-        height: 240,
-        child: PieChart(PieChartData(
-          centerSpaceRadius: 40,
-          sectionsSpace: 2,
-          sections: [
-            for (final e in entries)
-              PieChartSectionData(
-                value: e.value.toDouble(),
-                color: colorOf(e.key),
-                radius: 70,
-                // Irisan kecil tanpa label agar tidak bertumpuk
-                title: e.value / total < 0.05
-                    ? ''
-                    : '${(e.value / total * 100).toStringAsFixed(0)}%',
-                titleStyle: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-          ],
-        )),
-      ),
+      stats,
       const SizedBox(height: 16),
-      Text('Total pengeluaran: ${rupiah(total)}',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium),
-      for (final e in entries)
-        ListTile(
-          leading: Icon(iconFor(categories[e.key]!.categoryIcon),
-              color: colorOf(e.key)),
-          title: Text(categories[e.key]!.categoryName ?? '-'),
-          subtitle: Text('${(e.value / total * 100).toStringAsFixed(1)}%'),
-          trailing: Text(rupiah(e.value)),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: SizedBox(
+            height: 230,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                PieChart(PieChartData(
+                  centerSpaceRadius: 72,
+                  sectionsSpace: 3,
+                  sections: [
+                    for (final e in entries)
+                      PieChartSectionData(
+                        value: e.value.toDouble(),
+                        color: colorOf(e.key),
+                        radius: 34,
+                        // Irisan kecil tanpa label agar tidak bertumpuk
+                        title: e.value / total < 0.08
+                            ? ''
+                            : '${(e.value / total * 100).toStringAsFixed(0)}%',
+                        titleStyle: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold),
+                      ),
+                  ],
+                )),
+                SizedBox(
+                  width: 120,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Pengeluaran',
+                          style: TextStyle(
+                              fontSize: 12, color: scheme.onSurfaceVariant)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(rupiah(total),
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
+      ),
+      const SizedBox(height: 20),
+      Text('Rincian kategori',
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 10),
+      for (final e in entries) _breakdown(categories[e.key]!, e.value, total),
     ];
+  }
+
+  Widget _breakdown(TransactionModel t, int value, int total) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = Color(t.categoryColor ?? 0xFF757575);
+    final share = value / total;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(iconFor(t.categoryIcon), color: color),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(t.categoryName ?? '-',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      Text(rupiah(value),
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: share,
+                      minHeight: 6,
+                      color: color,
+                      backgroundColor: color.withValues(alpha: 0.15),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text('${(share * 100).toStringAsFixed(1)}%',
+                      style: TextStyle(
+                          fontSize: 12, color: scheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

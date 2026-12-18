@@ -2,8 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-const incomeColor = Color(0xFF2E7D32);
-const expenseColor = Color(0xFFC62828);
+bool _isDark(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+
+Color incomeColor(BuildContext context) =>
+    _isDark(context) ? const Color(0xFF4ADE80) : const Color(0xFF2E7D32);
+
+Color expenseColor(BuildContext context) =>
+    _isDark(context) ? const Color(0xFFF87171) : const Color(0xFFC62828);
 
 String rupiah(int value) =>
     '${value < 0 ? '-' : ''}Rp ${NumberFormat.decimalPattern('id_ID').format(value.abs())}';
@@ -40,4 +46,38 @@ class ThousandsFormatter extends TextInputFormatter {
       selection: TextSelection.collapsed(offset: text.length),
     );
   }
+}
+
+/// Gaya input yang seragam: terisi, sudut membulat, garis tipis.
+InputDecoration fieldDecoration(
+  BuildContext context, {
+  String? label,
+  String? hint,
+  String? prefix,
+  TextStyle? prefixStyle,
+  String? suffix,
+  bool dense = false,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    prefixText: prefix,
+    prefixStyle: prefixStyle,
+    suffixText: suffix,
+    isDense: dense,
+    filled: true,
+    fillColor: scheme.surfaceContainerLow,
+    contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: dense ? 12 : 16),
+    border: border(scheme.outlineVariant),
+    enabledBorder: border(scheme.outlineVariant),
+    focusedBorder: border(scheme.primary, 1.6),
+    errorBorder: border(scheme.error),
+    focusedErrorBorder: border(scheme.error, 1.6),
+  );
 }

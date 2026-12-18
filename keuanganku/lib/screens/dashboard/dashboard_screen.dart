@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/theme_controller.dart';
 import '../../core/utils/formatters.dart';
 import '../../database/database_helper.dart';
-import '../../models/category.dart';
 import '../../models/transaction_model.dart';
 import '../../widgets/budget_card.dart';
 import '../../widgets/end_of_month_banner.dart';
+import '../../widgets/transaction_tile.dart';
 import '../budget/budget_screen.dart';
 import '../category/category_screen.dart';
 import '../history/history_screen.dart';
@@ -53,11 +54,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _message(String text) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _openForm([TransactionModel? t]) async {
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => AddTransactionScreen(existing: t)));
+  Future<void> _go(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     await _load();
   }
+
+  Future<void> _openForm([TransactionModel? t]) =>
+      _go(AddTransactionScreen(existing: t));
 
   Future<bool> _confirmDelete() async {
     final ok = await showDialog<bool>(
@@ -88,120 +91,283 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _load();
   }
 
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 11) return 'Selamat pagi';
+    if (h < 15) return 'Selamat siang';
+    if (h < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Keuanganku'),
-        actions: [
-          _nav(Icons.account_balance_wallet, 'Budget', const BudgetScreen()),
-          _nav(Icons.history, 'Riwayat', const HistoryScreen()),
-          _nav(Icons.pie_chart, 'Laporan', const ReportScreen()),
-          _nav(Icons.category, 'Kategori', const CategoryScreen()),
-        ],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openForm(),
+        icon: const Icon(Icons.add),
+        label: const Text('Transaksi'),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openForm,
-        child: const Icon(Icons.add),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+                children: [
+                  _header(),
+                  const SizedBox(height: 20),
+                  _summaryCard(),
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    _action(Icons.account_balance_wallet_outlined, 'Budget',
+                        const BudgetScreen()),
+                    _action(Icons.history, 'Riwayat', const HistoryScreen()),
+                    _action(Icons.pie_chart_outline, 'Laporan',
+                        const ReportScreen()),
+                    _action(Icons.category_outlined, 'Kategori',
+                        const CategoryScreen()),
+                  ]),
+                  const SizedBox(height: 16),
+                  const EndOfMonthBanner(),
+                  BudgetCard(version: _version),
+                  Row(children: [
+                    Expanded(
+                      child: Text('Transaksi terbaru',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    TextButton(
+                      onPressed: () => _go(const HistoryScreen()),
+                      child: const Text('Lihat semua'),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  if (_items.isEmpty) _empty(),
+                  ..._items.map(_tile),
+                ],
+              ),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-              children: [
-                const EndOfMonthBanner(),
-                _summaryCard(),
-                BudgetCard(version: _version),
-                const SizedBox(height: 16),
-                Text('Transaksi terbaru',
-                    style: Theme.of(context).textTheme.titleMedium),
-                if (_items.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: Text('Belum ada transaksi')),
-                  ),
-                ..._items.map(_tile),
-              ],
-            ),
     );
   }
 
-  Widget _nav(IconData icon, String label, Widget screen) => IconButton(
-        tooltip: label,
-        icon: Icon(icon),
-        onPressed: () async {
-          await Navigator.push(
-              context, MaterialPageRoute(builder: (_) => screen));
-          await _load();
-        },
-      );
-
-  Widget _summaryCard() => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+  Widget _header() {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      children: [
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Total Saldo'),
-              Text(rupiah(_summary.balance),
-                  style: Theme.of(context).textTheme.headlineMedium),
-              const Divider(height: 24),
-              Row(children: [
-                _total('Pemasukan', _summary.income, incomeColor),
-                _total('Pengeluaran', _summary.expense, expenseColor),
-              ]),
+              Text(_greeting(),
+                  style: TextStyle(
+                      fontSize: 14, color: scheme.onSurfaceVariant)),
+              const Text('Keuanganku',
+                  style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5)),
             ],
           ),
         ),
+        IconButton.filledTonal(
+          tooltip: dark ? 'Mode terang' : 'Mode gelap',
+          onPressed: () => ThemeController.toggle(Theme.of(context).brightness),
+          icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+        ),
+      ],
+    );
+  }
+
+  Widget _circle(double size, double alpha) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: alpha),
+        ),
       );
 
-  Widget _total(String label, int value, Color color) => Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _summaryCard() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF2563EB).withValues(alpha: dark ? 0.22 : 0.30),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: dark
+                  ? const [Color(0xFF1D4ED8), Color(0xFF0B1B4D)]
+                  : const [Color(0xFF3B82F6), Color(0xFF1E40AF)],
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(right: -40, top: -40, child: _circle(160, 0.07)),
+              Positioned(left: -30, bottom: -50, child: _circle(120, 0.05)),
+              Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Total Saldo',
+                        style: TextStyle(color: Colors.white70, fontSize: 14)),
+                    const SizedBox(height: 8),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        rupiah(_summary.balance),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 34,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(children: [
+                      Expanded(
+                          child: _pill(Icons.arrow_downward, 'Pemasukan',
+                              _summary.income)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: _pill(Icons.arrow_upward, 'Pengeluaran',
+                              _summary.expense)),
+                    ]),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(IconData icon, String label, int value) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
           children: [
-            Text(label),
-            Text(rupiah(value),
-                style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 16, color: Colors.white),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 12)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(rupiah(value),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14)),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       );
 
-  Widget _tile(TransactionModel t) {
-    final income = t.type == TransactionType.income;
-    final note = t.note ?? '';
-    final color = Color(t.categoryColor ?? 0xFF757575);
-    return Dismissible(
-      key: ValueKey(t.id),
-      background: _swipe(Colors.blue, Icons.edit, Alignment.centerLeft),
-      secondaryBackground:
-          _swipe(expenseColor, Icons.delete, Alignment.centerRight),
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          await _openForm(t);
-          return false;
-        }
-        return _confirmDelete();
-      },
-      onDismissed: (_) => _delete(t),
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        onTap: () => _openForm(t),
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.15),
-          child: Icon(iconFor(t.categoryIcon), color: color),
-        ),
-        title: Text(note.isEmpty ? t.categoryName ?? '-' : note,
-            maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text('${t.categoryName} • ${tanggal(t.date)}'),
-        trailing: Text(
-          '${income ? '+' : '-'} ${rupiah(t.amount)}',
-          style: TextStyle(
-              color: income ? incomeColor : expenseColor,
-              fontWeight: FontWeight.bold),
+  Widget _action(IconData icon, String label, Widget screen) {
+    final scheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _go(screen),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(icon, color: scheme.primary),
+              ),
+              const SizedBox(height: 6),
+              Text(label,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w500)),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _empty() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Icon(Icons.receipt_long_outlined,
+              size: 48, color: scheme.onSurfaceVariant),
+          const SizedBox(height: 8),
+          Text('Belum ada transaksi',
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(TransactionModel t) => Padding(
+        key: ValueKey('trx-${t.id}'),
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Dismissible(
+            key: ValueKey(t.id),
+            background: _swipe(Colors.blue, Icons.edit, Alignment.centerLeft),
+            secondaryBackground: _swipe(
+                expenseColor(context), Icons.delete, Alignment.centerRight),
+            confirmDismiss: (direction) async {
+              if (direction == DismissDirection.startToEnd) {
+                await _openForm(t);
+                return false;
+              }
+              return _confirmDelete();
+            },
+            onDismissed: (_) => _delete(t),
+            child: TransactionTile(item: t, onTap: () => _openForm(t)),
+          ),
+        ),
+      );
 
   Widget _swipe(Color color, IconData icon, Alignment alignment) => Container(
         color: color,

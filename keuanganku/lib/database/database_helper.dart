@@ -21,7 +21,7 @@ class DatabaseHelper {
   Future<Database> _open() async {
     return openDatabase(
       join(await getDatabasesPath(), 'keuangan.db'),
-      version: 2,
+      version: 3,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -38,14 +38,6 @@ class DatabaseHelper {
     ['Tagihan', 'expense', 'bill', 0xFF8E24AA],
     ['Belanja', 'expense', 'shopping', 0xFFD81B60],
     ['Lainnya', 'expense', 'more', 0xFF757575],
-  ];
-
-  // Kategori untuk pos budget (ditambahkan di versi 2)
-  static const _budgetCategories = [
-    ['Tabungan', 'expense', 'savings', 0xFF3B82F6],
-    ['Kebutuhan', 'expense', 'home', 0xFF00897B],
-    ['Jajan', 'expense', 'snack', 0xFFFFB300],
-    ['Main', 'expense', 'game', 0xFF7E57C2],
   ];
 
   Future<void> _seed(DatabaseExecutor db, List<List<Object>> list) async {
@@ -104,14 +96,56 @@ class DatabaseHelper {
         'CREATE INDEX idx_trx_category ON transactions(category_id)');
     await _createBudgetTables(db);
     await _seed(db, _defaultCategories);
-    await _seed(db, _budgetCategories);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _createBudgetTables(db);
-      await _seed(db, _budgetCategories);
     }
+    if (oldVersion < 3) {
+      await _mergeBudgetCategories(db);
+    }
+  }
+
+  /// Menggabungkan Tabungan, Kebutuhan, Jajan, dan Main ke "Lainnya":
+  /// transaksi dipindah, persen budget dijumlahkan, kategori lama dihapus.
+  Future<void> _mergeBudgetCategories(DatabaseExecutor db) async {
+    const names = ['Tabungan', 'Kebutuhan', 'Jajan', 'Main'];
+    final nameMarks = List.filled(names.length, '?').join(',');
+    final old = await db.rawQuery(
+        "SELECT id FROM categories WHERE type = 'expense' AND name IN ($nameMarks)",
+        names);
+    if (old.isEmpty) return;
+    final oldIds = [for (final r in old) r['id'] as int];
+    final idMarks = List.filled(oldIds.length, '?').join(',');
+
+    var target = Sqflite.firstIntValue(await db.rawQuery(
+        "SELECT id FROM categories WHERE name = 'Lainnya' AND type = 'expense'"));
+    target ??= await db.insert('categories', {
+      'name': 'Lainnya',
+      'type': 'expense',
+      'icon': 'more',
+      'color': 0xFF757575,
+    });
+
+    final sum = await db.rawQuery(
+        'SELECT COALESCE(SUM(percent), 0) AS p FROM budgets WHERE category_id IN ($idMarks)',
+        oldIds);
+    final moved = (sum.first['p'] as num).toDouble();
+    if (moved > 0) {
+      final current = await db
+          .query('budgets', where: 'category_id = ?', whereArgs: [target]);
+      final existing =
+          current.isEmpty ? 0.0 : (current.first['percent'] as num).toDouble();
+      await db.insert('budgets',
+          {'category_id': target, 'percent': existing + moved},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+
+    await db.rawUpdate(
+        'UPDATE transactions SET category_id = ? WHERE category_id IN ($idMarks)',
+        [target, ...oldIds]);
+    await db.rawDelete('DELETE FROM categories WHERE id IN ($idMarks)', oldIds);
   }
 
   // ---------- Transaksi ----------
@@ -195,6 +229,19 @@ class DatabaseHelper {
       '${TransactionModel.formatDate(m).substring(0, 7)}%';
 
   // ---------- Budget ----------
+
+  Future<String?> getSetting(String key) async {
+    final db = await database;
+    final rows =
+        await db.query('settings', where: 'key = ?', whereArgs: [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert('settings', {'key': key, 'value': value},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   /// Gaji (dasar perhitungan budget). 0 jika belum diatur.
   Future<int> getSalary() async {

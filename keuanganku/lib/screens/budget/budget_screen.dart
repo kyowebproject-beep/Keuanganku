@@ -113,25 +113,32 @@ class _BudgetScreenState extends State<BudgetScreen> {
     final remaining = 100 - total;
     final over = remaining < -0.0001;
     final scheme = Theme.of(context).colorScheme;
+    final totalText = _cleanNumber(double.parse(total.toStringAsFixed(2)));
+    final diffText =
+        _cleanNumber(double.parse(remaining.abs().toStringAsFixed(2)));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Budget Bulanan')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
+                Text('Gaji / saldo awal bulan',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _salary,
                   keyboardType: TextInputType.number,
                   inputFormatters: [ThousandsFormatter()],
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontSize: 24),
-                  decoration: const InputDecoration(
-                    labelText: 'Gaji / saldo awal bulan',
-                    prefixText: 'Rp ',
-                    border: OutlineInputBorder(),
-                  ),
+                  style: const TextStyle(
+                      fontSize: 26, fontWeight: FontWeight.w800),
+                  decoration:
+                      fieldDecoration(context, prefix: 'Rp ', hint: '0'),
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -142,32 +149,65 @@ class _BudgetScreenState extends State<BudgetScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text('Pembagian (% dari gaji)',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text('Dialokasikan',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                            Text('$totalText%',
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: over
+                                        ? expenseColor(context)
+                                        : scheme.primary)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: (total / 100).clamp(0.0, 1.0).toDouble(),
+                            minHeight: 10,
+                            color: over ? expenseColor(context) : scheme.primary,
+                            backgroundColor:
+                                (over ? expenseColor(context) : scheme.primary)
+                                    .withValues(alpha: 0.15),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          over
+                              ? 'Kelebihan $diffText% dari gaji'
+                              : 'Belum dialokasikan: $diffText% '
+                                  '(${rupiah((_salaryValue * remaining / 100).round())})',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: over
+                                  ? expenseColor(context)
+                                  : scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text('Pembagian per kategori',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
                 for (final c in _categories) _row(c),
-                const Divider(height: 32),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Total dialokasikan',
-                        style: Theme.of(context).textTheme.titleSmall),
-                    Text('${_cleanNumber(double.parse(total.toStringAsFixed(2)))}%',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: over ? expenseColor : null)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  over
-                      ? 'Kelebihan ${_cleanNumber(double.parse((-remaining).toStringAsFixed(2)))}% dari gaji'
-                      : 'Belum dialokasikan: ${_cleanNumber(double.parse(remaining.toStringAsFixed(2)))}% '
-                          '(${rupiah((_salaryValue * remaining / 100).round())})',
-                  style: TextStyle(
-                      color: over ? expenseColor : scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _saving ? null : _save,
                   child: const Text('Simpan budget'),
@@ -178,43 +218,56 @@ class _BudgetScreenState extends State<BudgetScreen> {
   }
 
   Widget _row(CategoryModel c) {
+    final scheme = Theme.of(context).colorScheme;
     final id = c.id!;
     final color = Color(c.color);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.15),
-            child: Icon(iconFor(c.icon), color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(c.name),
-                Text(rupiah(_amountOf(id)),
-                    style: Theme.of(context).textTheme.bodySmall),
-              ],
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(iconFor(c.icon), color: color),
             ),
-          ),
-          SizedBox(
-            width: 90,
-            child: TextField(
-              controller: _percent[id],
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              textAlign: TextAlign.end,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                suffixText: '%',
-                isDense: true,
-                border: OutlineInputBorder(),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(rupiah(_amountOf(id)),
+                      style: TextStyle(
+                          fontSize: 12, color: scheme.onSurfaceVariant)),
+                ],
               ),
             ),
-          ),
-        ],
+            SizedBox(
+              width: 92,
+              child: TextField(
+                controller: _percent[id],
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textAlign: TextAlign.end,
+                onChanged: (_) => setState(() {}),
+                decoration:
+                    fieldDecoration(context, suffix: '%', dense: true),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
